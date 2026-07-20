@@ -1,4 +1,52 @@
+# Dependencies
 node_modules/
+
+# Build outputs
 dist/
+build/
+out/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
+
+# Environment template (this is safe but keep only .env.example)
+.env.example
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
 .DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.dll
+
+# Uploaded files (local dev)
+uploads/
+public/uploads/
+server/uploads/
+
+# Coverage / testing
+coverage/
+.nyc_output/
+
+# Misc
 *.local
+*.pid
+*.seed
+*.pid.lock

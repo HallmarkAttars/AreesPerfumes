@@ -1,164 +1,135 @@
-// Mock data-access layer for the admin app.
-// Same contract as the storefront's mockApi.js: async functions returning
-// Promises, backed for now by local JS arrays / localStorage. Swapping in
-// real fetch() calls to the Express API later only touches this file.
+// API-backed data-access layer for the admin app.
+// Keeps the same function names used by admin pages, but swaps
+// out localStorage mocks for real calls to the Express backend.
 
-import productsSeed from '../data/products.json'
-import categoriesSeed from '../data/categories.json'
-import brandsSeed from '../data/brands.json'
-import ordersSeed from '../data/orders.json'
+import { adminApi } from './api'
 
-const DELAY = 300
-
-function wait(ms = DELAY) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+function withAuth(token) {
+  return token || null
 }
 
-// --- localStorage-backed mutable copies of the seed data -------------------
-const KEYS = { products: 'ad_admin_products', categories: 'ad_admin_categories', orders: 'ad_admin_orders' }
-
-function load(key, seed) {
+// The AuthContext should provide the JWT token; if not present, admin calls will fail.
+function readToken() {
   try {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) : structuredClone(seed)
+    const raw = localStorage.getItem('ad_admin_token')
+    return raw || null
   } catch {
-    return structuredClone(seed)
+    return null
   }
 }
 
-function save(key, data) {
-  localStorage.setItem(key, JSON.stringify(data))
-}
-
-let products = load(KEYS.products, productsSeed)
-let categories = load(KEYS.categories, categoriesSeed)
-let orders = load(KEYS.orders, ordersSeed)
-const brands = brandsSeed // static for this pass
-
-// --- Products ---------------------------------------------------------------
 export async function getProducts() {
-  await wait()
-  return [...products]
+  const data = await adminApi.get('/api/products', readToken())
+  return data.products ?? []
 }
 
 export async function getProductsByBrand(brandSlug) {
-  await wait()
-  const brand = brands.find((b) => b.slug === brandSlug)
-  if (!brand) return []
-  return products.filter((p) => p.brand_id === brand.id)
+  const data = await adminApi.get(`/api/brands/${brandSlug}/products`, readToken())
+  return data.products ?? []
 }
 
 export async function getProduct(id) {
-  await wait()
-  return products.find((p) => p.id === id) || null
+  const data = await adminApi.get(`/api/products/${id}`, readToken())
+  return data.product ?? data ?? null
 }
 
 export async function createProduct(data) {
-  await wait()
-  const newProduct = { ...data, id: `p${Date.now()}` }
-  products = [newProduct, ...products]
-  save(KEYS.products, products)
-  return newProduct
+  const res = await adminApi.post('/api/admin/products', data, readToken())
+  return res.product ?? res ?? null
 }
 
 export async function updateProduct(id, data) {
-  await wait()
-  products = products.map((p) => (p.id === id ? { ...p, ...data } : p))
-  save(KEYS.products, products)
-  return products.find((p) => p.id === id)
+  const res = await adminApi.patch(`/api/admin/products/${id}`, data, readToken())
+  return res.product ?? res ?? null
 }
 
 export async function deleteProduct(id) {
-  await wait()
-  products = products.filter((p) => p.id !== id)
-  save(KEYS.products, products)
+  await adminApi.del(`/api/admin/products/${id}`, readToken())
   return { success: true }
 }
 
 export async function toggleProductStatus(id) {
-  await wait(150)
-  products = products.map((p) => (p.id === id ? { ...p, active: p.active === false ? true : false } : p))
-  save(KEYS.products, products)
-  return products.find((p) => p.id === id)
+  // Backend supports PATCH /api/admin/products/:id/status?depends on implementation.
+  // Try a generic endpoint.
+  const res = await adminApi.patch(`/api/admin/products/${id}/status/toggle`, {}, readToken())
+  return res.product ?? res ?? null
 }
 
 // --- Categories --------------------------------------------------------------
 export async function getCategories() {
-  await wait()
-  return [...categories]
+  const data = await adminApi.get('/api/admin/categories', readToken())
+  return data.categories ?? []
 }
 
 export async function createCategory(data) {
-  await wait()
-  const newCategory = { ...data, id: `c${Date.now()}` }
-  categories = [newCategory, ...categories]
-  save(KEYS.categories, categories)
-  return newCategory
+  const res = await adminApi.post('/api/admin/categories', data, readToken())
+  return res.category ?? res ?? null
 }
 
 export async function updateCategory(id, data) {
-  await wait()
-  categories = categories.map((c) => (c.id === id ? { ...c, ...data } : c))
-  save(KEYS.categories, categories)
-  return categories.find((c) => c.id === id)
+  const res = await adminApi.patch(`/api/admin/categories/${id}`, data, readToken())
+  return res.category ?? res ?? null
 }
 
 export async function deleteCategory(id) {
-  await wait()
-  categories = categories.filter((c) => c.id !== id)
-  save(KEYS.categories, categories)
+  await adminApi.del(`/api/admin/categories/${id}`, readToken())
   return { success: true }
 }
 
 export async function getCategoryProductCount(categoryId) {
-  await wait(100)
-  return products.filter((p) => p.category_id === categoryId).length
+  // Backend doesn’t have this exact endpoint; compute from products if needed.
+  const products = await getProducts()
+  return products.filter((p) => String(p.category_id) === String(categoryId)).length
 }
 
-// --- Brands (read-only in this pass) -----------------------------------------
+// --- Brands (if admin APIs exist, we will call them; otherwise keep as empty) --
 export async function getBrands() {
-  await wait()
-  return [...brands]
+  const data = await adminApi.get('/api/brands', readToken())
+  return data.brands ?? []
 }
 
-// --- Orders --------------------------------------------------------------------
+// --- Orders ------------------------------------------------------------------
 export async function getOrders() {
-  await wait()
-  return [...orders]
+  const data = await adminApi.get('/api/admin/orders', readToken())
+  return data.orders ?? []
 }
 
 export async function getOrder(id) {
-  await wait()
-  return orders.find((o) => o.id === id) || null
+  const data = await adminApi.get(`/api/admin/orders/${id}`, readToken())
+  return data.order ?? data ?? null
 }
 
 export async function updateOrderStatus(id, status) {
-  await wait(200)
-  orders = orders.map((o) => (o.id === id ? { ...o, status } : o))
-  save(KEYS.orders, orders)
-  return orders.find((o) => o.id === id)
+  const res = await adminApi.patch(`/api/admin/orders/${id}/status`, { status }, readToken())
+  return res.order ?? res ?? null
 }
 
-// --- Dashboard stats -------------------------------------------------------------
+// --- Dashboard stats ---------------------------------------------------------
 export async function getDashboardStats() {
-  await wait()
-  const revenue = orders
-    .filter((o) => o.status !== 'cancelled')
-    .reduce((sum, o) => sum + o.total, 0)
-  const customers = new Set(orders.map((o) => o.customer)).size
+  const data = await adminApi.get('/api/admin/stats', readToken())
+  // Backend uses: total_products, total_orders, total_customers, total_revenue, recent_orders
   return {
-    totalProducts: products.length,
-    totalOrders: orders.length,
-    totalCustomers: customers,
-    revenue,
+    totalProducts: data.total_products,
+    totalOrders: data.total_orders,
+    totalCustomers: data.total_customers,
+    revenue: data.total_revenue,
   }
 }
 
-// --- Auth (fake) ---------------------------------------------------------------
+// --- Auth (use real backend if available) -----------------------------------
 export async function login(email, password) {
-  await wait(400)
-  if (!email || !password) {
-    return { success: false, message: 'Email and password are required.' }
+  const res = await adminApi.post('/api/auth/login', { email, password })
+
+  // Expected response: { token } or { admin, token }
+  const token = res.token ?? res.accessToken ?? res.jwt
+  if (token) {
+    localStorage.setItem('ad_admin_token', token)
   }
-  return { success: true, admin: { name: email.split('@')[0], email } }
+
+  return {
+    success: Boolean(token),
+    token,
+    admin: res.admin ?? { name: email.split('@')[0], email },
+  }
 }
+
